@@ -6,6 +6,7 @@ import logging
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from http import HTTPStatus
 from pathlib import Path
 
@@ -16,7 +17,6 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import api, voice_server, webhooks
-from .appointments import AppointmentService
 from .auth import AdminAuth
 from .calllog import CallLog
 from .calls import CallManager
@@ -28,10 +28,11 @@ from .llm import LLM
 from .middleware import HardeningMiddleware
 from .providers import create_llm
 from .sentclient import SentAdmin, SentClient, SmsGateway
-from .sms import SmsService
+from .sms import WorkOrderSms
 from .state import AppState
 from .tools import ToolBox
 from .voice import AgentStatus, serve_status
+from .workorders import WorkOrderService
 
 log = logging.getLogger("receptionist")
 
@@ -68,25 +69,27 @@ def build_state(
     gateway = gateway or sent
     admin = admin or sent
     llm = llm or create_llm(settings)
-    appointments = AppointmentService(db, schedule, clock)
-    sms = SmsService(
+    work_orders = WorkOrderService(db, schedule, clock, timedelta(minutes=settings.duplicate_window_minutes))
+    work_order_sms = WorkOrderSms(
         db,
         gateway,
-        appointments,
-        schedule,
-        clock,
+        work_orders,
         business_name=settings.business_name,
-        confirmation_templates=settings.confirmation_candidates(),
-        reschedule_templates=settings.reschedule_candidates(),
+        confirmation_templates=settings.work_order_candidates(),
+        update_templates=settings.work_order_update_candidates(),
+        alert_templates=settings.work_order_alert_candidates(),
+        on_call=settings.on_call_number or None,
     )
     call_log = CallLog(db, clock)
     toolbox = ToolBox(
-        appointments=appointments,
-        sms=sms,
         schedule=schedule,
         clock=clock,
         front_desk=settings.front_desk_number or None,
         default_country=settings.default_country_code,
+        work_orders=work_orders,
+        work_order_sms=work_order_sms,
+        rules=settings.triage_rules,
+        on_call=settings.on_call_number or None,
     )
     manager = CallManager(
         settings=settings, schedule=schedule, toolbox=toolbox, llm=llm, call_log=call_log, clock=clock
@@ -99,8 +102,8 @@ def build_state(
         gateway=gateway,
         admin=admin,
         llm=llm,
-        appointments=appointments,
-        sms=sms,
+        work_orders=work_orders,
+        work_order_sms=work_order_sms,
         call_log=call_log,
         toolbox=toolbox,
         manager=manager,

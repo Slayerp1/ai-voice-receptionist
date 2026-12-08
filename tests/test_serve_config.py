@@ -162,16 +162,16 @@ def test_the_known_hosts_come_from_the_public_address_and_the_vercel_variables()
     assert settings().known_hosts == []
     config = settings(
         public_base_url="https://Calls.Example.com/",
-        vercel_project_production_url="clinic.vercel.app",
-        vercel_url="clinic-abc123.vercel.app",
-        vercel_branch_url="clinic-git-main.vercel.app",
+        vercel_project_production_url="harbor.vercel.app",
+        vercel_url="harbor-abc123.vercel.app",
+        vercel_branch_url="harbor-git-main.vercel.app",
     )
     assert config.public_base_url == "https://Calls.Example.com"
     assert config.known_hosts == [
         "calls.example.com",
-        "clinic.vercel.app",
-        "clinic-abc123.vercel.app",
-        "clinic-git-main.vercel.app",
+        "harbor.vercel.app",
+        "harbor-abc123.vercel.app",
+        "harbor-git-main.vercel.app",
     ]
 
 
@@ -279,7 +279,11 @@ def test_the_vercel_files_point_at_the_entry_point_and_the_data_files_that_exist
     assert "build_app" in (ROOT / "app.py").read_text()
     assert function["maxDuration"] == "max"
     includes = function["includeFiles"].strip("{}").split(",")
-    assert includes == ["receptionist/static/**", "receptionist/templates/*.json", "receptionist/prompt.txt"]
+    assert includes == [
+        "receptionist/static/**",
+        "receptionist/templates/*.json",
+        "receptionist/prompt.txt",
+    ]
     for pattern in includes:
         assert list(ROOT.glob(pattern)), pattern
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())

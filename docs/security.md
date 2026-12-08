@@ -2,7 +2,7 @@
 
 ## Callers are untrusted
 
-Everything a caller says is treated as a request from the public. The system prompt says so, and the code does not depend on the prompt. No tool accepts a phone number or an appointment id from the model. Every lookup uses the caller ID that Sent reported. A caller with a hidden number cannot book, find, move or cancel anything.
+Everything a caller says is treated as a request from the public. The system prompt says so, and the code does not depend on the prompt. No tool accepts a phone number or a ticket number from the model. Every lookup uses the caller ID that Sent reported. A caller with a hidden number cannot read any ticket.
 
 ## Privacy towards the model
 
@@ -25,6 +25,14 @@ Rate limits that live in memory, the login lockout and the limit on browser call
 ## Admin access
 
 When `ADMIN_PASSWORD` is set, every admin API sits behind a signed `HttpOnly`, `SameSite=Lax` cookie valid for 12 hours. Five failed logins in five minutes from one address are refused. Without a password the page is open and the app warns at startup.
+
+## Tenant rules
+
+The safety rules are in code and do not depend on the prompt. `report_issue` needs the four safety answers as real booleans, and any yes makes the work order an emergency and starts the transfer, even when the model chose another category. When an argument of such a call is refused, the transfer still happens with plain stand-in values.
+
+A tenant reaches tickets only through the caller ID of the call. `check_my_request` takes no argument, no tool accepts a ticket number or a phone number from the model, and a hidden number finds nothing. The module call that changes a ticket for a caller checks the number as well. The admin routes sit behind the admin login like the others.
+
+A second report joins an open ticket only when it comes from the same number. On Postgres, reports from one number take turns through an advisory lock. This lock has not been exercised against a real Postgres server.
 
 ## Secrets
 

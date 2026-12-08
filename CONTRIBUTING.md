@@ -30,7 +30,7 @@ The prose check fails on dashes, stock marketing words, "not just X but Y" phras
 - Make one change per pull request.
 - Explain why the change is needed, not only what it does.
 - Keep the existing style: typed Python that passes `mypy --strict`, no comments unless they are needed, and plain wording in docs and UI text.
-- Change the system prompt in `receptionist/prompt.txt` only together with a test, and try it with `python -m receptionist.cli chat`.
+- Change the system prompt in `receptionist/prompt.txt` only together with a test, and try them with `python -m receptionist.cli chat`.
 
 ## Reporting security issues
 

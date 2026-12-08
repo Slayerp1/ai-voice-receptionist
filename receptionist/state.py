@@ -7,7 +7,6 @@ from datetime import timedelta
 from fastapi import Request
 from sqlalchemy.orm import Session
 
-from .appointments import AppointmentService
 from .auth import AdminAuth
 from .calllog import CallLog
 from .calls import CallManager
@@ -20,9 +19,10 @@ from .ratelimit import RateLimiter
 from .readiness import Check
 from .schedule import Schedule
 from .sentclient import SentAdmin, SmsGateway
-from .sms import SmsService
+from .sms import WorkOrderSms
 from .tools import ToolBox
 from .voice import AgentStatus
+from .workorders import WorkOrderService
 
 WEB_CALL_TOKENS_PER_MINUTE = 10
 ACTIVE_GRACE_SECONDS = 120
@@ -43,8 +43,8 @@ class AppState:
     gateway: SmsGateway
     admin: SentAdmin
     llm: LLM
-    appointments: AppointmentService
-    sms: SmsService
+    work_orders: WorkOrderService
+    work_order_sms: WorkOrderSms
     call_log: CallLog
     toolbox: ToolBox
     manager: CallManager

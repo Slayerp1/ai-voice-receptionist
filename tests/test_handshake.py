@@ -130,7 +130,7 @@ def test_the_default_guard_uses_the_wall_clock_window() -> None:
 @pytest.mark.parametrize(
     "url",
     [
-        "wss://clinic.vercel.app/voice/ws",
+        "wss://harbor.vercel.app/voice/ws",
         "wss://calls.example.com:8443/voice/ws",
         "wss://calls.example.com",
         "  wss://calls.example.com/voice/ws  ",

@@ -1,39 +1,53 @@
 import { api, errorMessage } from './api.js';
 import { $, h, toast } from './dom.js';
-import { initAppointmentDetails } from './appointment-details.js';
-import { APPOINTMENT_TABS, renderAppointments } from './appointments.js';
 import { initCallDetails } from './call-details.js';
 import { CALL_TABS, renderCalls } from './calls.js';
 import { setTimeZone } from './format.js';
 import { loadReadiness } from './readiness.js';
 import { initWebCall } from './webcall.js';
+import { initWorkOrderDetails } from './workorder-details.js';
+import { WORK_ORDER_TABS, renderWorkOrders } from './workorders.js';
 
 const REFRESH_MS = 4000;
 
+/** @typedef {{ callsToday: number, activeCalls: number, openWorkOrders: number, emergenciesOpen: number, needsOffice: number, textsFailed: number }} Summary */
+
 /** @type {import('./calls.js').Call[]} */
 let calls = [];
-/** @type {import('./appointments.js').Appointment[]} */
-let appointments = [];
+/** @type {import('./workorders.js').WorkOrder[]} */
+let workOrders = [];
 let callTab = 'all';
-let appointmentTab = 'upcoming';
+let workOrderTab = 'open';
 let signature = '';
 let animateCalls = true;
-let animateAppointments = true;
+let animateWorkOrders = true;
 
 const callList = $('#calls');
-const appointmentList = $('#appointments');
+const workOrderList = $('#work-orders');
 /** @type {(call: { id: string, caller: string }) => Promise<void>} */
 let openCall = async () => {};
-/** @type {(appointment: { id: string, customerName: string }) => Promise<void>} */
-let openAppointment = async () => {};
+/** @type {(order: { ticket: string, tenantName: string }) => Promise<void>} */
+let openWorkOrder = async () => {};
 
-/** @param {{ callsToday: number, activeCalls: number, upcomingAppointments: number, textsFailed: number }} summary */
+/**
+ * @param {string} id
+ * @param {number} value
+ * @param {boolean} hot
+ */
+function setStat(id, value, hot) {
+  $(`#stat-${id}`).textContent = String(value);
+  const card = document.getElementById(`stat-${id}-card`);
+  if (card) card.classList.toggle('hot', hot);
+}
+
+/** @param {Summary} summary */
 function renderSummary(summary) {
-  $('#stat-calls').textContent = String(summary.callsToday);
-  $('#stat-active').textContent = String(summary.activeCalls);
-  $('#stat-upcoming').textContent = String(summary.upcomingAppointments);
-  $('#stat-failed').textContent = String(summary.textsFailed);
-  $('#stat-failed-card').classList.toggle('hot', summary.textsFailed > 0);
+  setStat('calls', summary.callsToday, false);
+  setStat('active', summary.activeCalls, false);
+  setStat('open', summary.openWorkOrders, false);
+  setStat('emergencies', summary.emergenciesOpen, summary.emergenciesOpen > 0);
+  setStat('office', summary.needsOffice, summary.needsOffice > 0);
+  setStat('failed', summary.textsFailed, summary.textsFailed > 0);
 }
 
 function renderCallList() {
@@ -41,9 +55,9 @@ function renderCallList() {
   animateCalls = false;
 }
 
-function renderAppointmentList() {
-  renderAppointments(appointmentList, appointments, appointmentTab, animateAppointments, openAppointment);
-  animateAppointments = false;
+function renderWorkOrderList() {
+  renderWorkOrders(workOrderList, workOrders, workOrderTab, animateWorkOrders, openWorkOrder);
+  animateWorkOrders = false;
 }
 
 /**
@@ -71,32 +85,32 @@ function drawCallTabs() {
   });
 }
 
-function drawAppointmentTabs() {
-  renderTabs($('#appointment-tabs'), APPOINTMENT_TABS, () => appointmentTab, (id) => {
-    appointmentTab = id;
-    animateAppointments = true;
-    drawAppointmentTabs();
-    renderAppointmentList();
+function drawWorkOrderTabs() {
+  renderTabs($('#work-order-tabs'), WORK_ORDER_TABS, () => workOrderTab, (id) => {
+    workOrderTab = id;
+    animateWorkOrders = true;
+    drawWorkOrderTabs();
+    renderWorkOrderList();
   });
 }
 
 async function refresh() {
   try {
-    const [summary, nextCalls, nextAppointments] = await Promise.all([api('/api/admin/summary'), api('/api/admin/calls'), api('/api/admin/appointments')]);
-    const next = JSON.stringify([summary, nextCalls, nextAppointments]);
+    const [summary, nextCalls, nextWorkOrders] = await Promise.all([api('/api/admin/summary'), api('/api/admin/calls'), api('/api/admin/work-orders')]);
+    const next = JSON.stringify([summary, nextCalls, nextWorkOrders]);
     if (next === signature) return;
     const first = signature === '';
     const callsChanged = first || JSON.stringify(nextCalls) !== JSON.stringify(calls);
-    const appointmentsChanged = first || JSON.stringify(nextAppointments) !== JSON.stringify(appointments);
+    const workOrdersChanged = first || JSON.stringify(nextWorkOrders) !== JSON.stringify(workOrders);
     signature = next;
     calls = nextCalls;
-    appointments = nextAppointments;
+    workOrders = nextWorkOrders;
     renderSummary(summary);
     if (callsChanged) renderCallList();
-    if (appointmentsChanged) renderAppointmentList();
+    if (workOrdersChanged) renderWorkOrderList();
   } catch (error) {
     if (signature === '') {
-      for (const node of [callList, appointmentList]) node.replaceChildren(h('p', { class: 'alert-error', role: 'alert', text: errorMessage(error) }));
+      for (const node of [callList, workOrderList]) node.replaceChildren(h('p', { class: 'alert-error', role: 'alert', text: errorMessage(error) }));
     }
   }
 }
@@ -114,11 +128,11 @@ async function start() {
   const config = await api('/api/config');
   setTimeZone(config.timezone);
   $('#business').textContent = config.businessName;
-  document.title = `${config.businessName} receptionist`;
-  const mode = $('#mode');
-  mode.textContent = config.sandbox ? 'Sandbox' : 'Live';
-  mode.className = `mode ${config.sandbox ? 'sandbox' : 'live'}`;
-  mode.title = config.sandbox ? 'Sandbox mode. Nothing is delivered to a phone.' : 'Live mode. Texts are delivered to real phones.';
+  document.title = `${config.businessName} maintenance line`;
+  const environment = $('#mode');
+  environment.textContent = config.sandbox ? 'Sandbox' : 'Live';
+  environment.className = `mode ${config.sandbox ? 'sandbox' : 'live'}`;
+  environment.title = config.sandbox ? 'Sandbox mode. Nothing is delivered to a phone.' : 'Live mode. Texts are delivered to real phones.';
 
   if (session.required) {
     const signOut = $('#signout');
@@ -134,10 +148,10 @@ async function start() {
   }
 
   openCall = initCallDetails();
-  openAppointment = initAppointmentDetails({
+  openWorkOrder = initWorkOrderDetails({
     onChange: refresh,
-    onOpenCall: (id) => {
-      /** @type {HTMLDialogElement} */ ($('#appointment-dialog')).close();
+    onOpenCall: (/** @type {string} */ id) => {
+      /** @type {HTMLDialogElement} */ ($('#work-order-dialog')).close();
       openCall({ id, caller: '' });
     },
   });
@@ -150,7 +164,7 @@ async function start() {
   });
 
   drawCallTabs();
-  drawAppointmentTabs();
+  drawWorkOrderTabs();
   loadReadiness(false);
   initWebCall();
   await refresh();
@@ -164,5 +178,5 @@ async function start() {
 }
 
 start().catch((error) => {
-  for (const node of [callList, appointmentList]) node.replaceChildren(h('p', { class: 'alert-error', role: 'alert', text: errorMessage(error) }));
+  for (const node of [callList, workOrderList]) node.replaceChildren(h('p', { class: 'alert-error', role: 'alert', text: errorMessage(error) }));
 });

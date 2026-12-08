@@ -25,6 +25,18 @@ SERVE = {"voice_mode": "serve", "sent_voice_signing_secret": SIGNING_SECRET}
 
 MakeWorld = Callable[..., World]
 
+ISSUE = {
+    "tenant_name": "Maria Lopez",
+    "unit": "4B",
+    "callback_phone": "caller_id",
+    "category": "Pests",
+    "description": "Ants in the kitchen",
+    "gas_smell": False,
+    "carbon_monoxide_alarm": False,
+    "water_near_outlets": False,
+    "fire_or_smoke": False,
+}
+
 
 @asynccontextmanager
 async def serving(world: World) -> AsyncIterator[tuple[FastAPI, int]]:
@@ -138,13 +150,14 @@ async def test_the_route_does_not_exist_in_connect_mode(make_world: MakeWorld) -
 
 
 @pytest.mark.anyio
-async def test_a_full_call_books_texts_and_is_stored_like_a_call_in_connect_mode(make_world: MakeWorld) -> None:
+async def test_a_full_call_logs_a_ticket_texts_and_is_stored_like_a_call_in_connect_mode(
+    make_world: MakeWorld,
+) -> None:
     world = make_world(**SERVE)
     world.llm.push(
-        call("find_slots", {"service": "Checkup and cleaning", "date": "2026-12-03"}),
-        say("I have nine, nine thirty and ten. Which do you prefer?"),
-        call("book_appointment", world.booking(), text="One moment."),
-        say("You are booked for Thursday at ten, Emily. A text is on its way."),
+        say("Is there a gas smell, an alarm, water near outlets, or any fire or smoke?"),
+        call("report_issue", ISSUE, text="One moment."),
+        say("Your ticket is logged, Maria. A text is on its way."),
         call("end_call", text="Thank you for calling. Goodbye."),
     )
     async with serving(world) as (app, port), dial(port, handshake_headers(event_id="vs_1")) as sent:
@@ -152,13 +165,13 @@ async def test_a_full_call_books_texts_and_is_stored_like_a_call_in_connect_mode
         await sent.start_session()
         greeting = await sent.expect("agent.say")
         assert greeting["session_id"] == "vs_1"
-        assert greeting["text"].startswith("Thank you for calling Maple Street Dental.")
+        assert greeting["text"].startswith("Thank you for calling Cedar Court Apartments.")
         assert app.state.services.status.state == "serving"
         assert world.state.active_calls() == 1
 
-        await sent.said("vs_1", "I need a cleaning on Thursday")
-        assert "nine thirty" in (await sent.expect("agent.say"))["text"]
-        await sent.said("vs_1", "ten please, my name is Emily Carter")
+        await sent.said("vs_1", "There are ants in the kitchen of 4B")
+        assert "gas smell" in (await sent.expect("agent.say"))["text"]
+        await sent.said("vs_1", "no to all of that, my name is Maria Lopez")
         assert (await sent.expect("agent.say"))["text"] == "One moment."
         assert "A text is on its way" in (await sent.expect("agent.say"))["text"]
         await sent.said("vs_1", "no, that is all")
@@ -171,15 +184,15 @@ async def test_a_full_call_books_texts_and_is_stored_like_a_call_in_connect_mode
         await until(lambda: stored_call(world)[1] == "agent_hung_up")
 
     state, reason, outcome, transcript = stored_call(world)
-    assert (state, reason, outcome) == ("completed", "agent_hung_up", "booked")
+    assert (state, reason, outcome) == ("completed", "agent_hung_up", "reported")
     assert transcript[0] == ("agent", greeting["text"])
-    assert ("caller", "I need a cleaning on Thursday") in transcript
-    assert ("agent", "You are booked for Thursday at ten, Emily. A text is on its way.") in transcript
+    assert ("caller", "There are ants in the kitchen of 4B") in transcript
+    assert ("agent", "Your ticket is logged, Maria. A text is on its way.") in transcript
     assert len(world.sms.requests) == 1
     assert world.sms.requests[0].to == CALLER
-    appointment = world.state.appointments.find_active(CALLER)
-    assert appointment is not None
-    assert (appointment.call_id, appointment.sms_status) == ("call_1", "queued")
+    orders = world.state.work_orders.find_open(CALLER)
+    assert len(orders) == 1
+    assert (orders[0].call_id, orders[0].sms_status) == ("call_1", "queued")
     assert world.state.active_calls() == 0
     assert world.state.manager.active == 0
 

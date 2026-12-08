@@ -41,6 +41,12 @@ class AgentSpec:
     front_desk: str | None = None
     websocket_url: str | None = None
     dial_in: bool = False
+    on_call: str | None = None
+
+    @property
+    def targets(self) -> list[str]:
+        """The numbers the agent may transfer to: the front desk, and the on-call number of the tenant line."""
+        return list(dict.fromkeys(number for number in (self.front_desk, self.on_call) if number))
 
 
 @dataclass(frozen=True)
@@ -203,13 +209,12 @@ def agent_body(spec: AgentSpec) -> dict[str, Any]:
         "name": spec.name,
         "session_type": "text",
         "speech": {"setting": "standard", "voice": spec.voice, "language": spec.language},
-        "tools": ["hangup", "transfer"] if spec.front_desk else ["hangup"],
+        "tools": ["hangup", "transfer"] if spec.targets else ["hangup"],
         "limits": {"max_call_seconds": spec.max_call_seconds, "max_concurrent_calls": spec.max_concurrent_calls},
     }
-    if spec.front_desk:
-        party = {"kind": "number", "value": spec.front_desk}
-        body["transfer_targets"] = [party]
-        body["fallback"] = party
+    if spec.targets:
+        body["transfer_targets"] = [{"kind": "number", "value": number} for number in spec.targets]
+        body["fallback"] = {"kind": "number", "value": spec.on_call or spec.targets[0]}
     if spec.websocket_url:
         body["websocket_url"] = spec.websocket_url
     return body
@@ -301,7 +306,7 @@ class SentClient:
     def update_agent(self, agent_id: str, spec: AgentSpec, sandbox: bool = False) -> AgentInfo:
         body = agent_body(spec)
         body.pop("session_type")
-        if not spec.front_desk:
+        if not spec.targets:
             body["transfer_targets"] = None
             body["fallback"] = None
         if spec.dial_in:

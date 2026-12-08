@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import TypeDecorator
@@ -31,27 +31,34 @@ class Base(DeclarativeBase):
     pass
 
 
-class Appointment(Base):
-    __tablename__ = "appointments"
+TICKET_OFFSET = 1000
+
+
+class WorkOrder(Base):
+    """A maintenance request. The ticket number comes from the integer key, which the database hands out one at a
+    time, so two calls at once can never get the same number."""
+
+    __tablename__ = "work_orders"
     __table_args__ = (
-        Index(
-            "uq_one_active_per_phone",
-            "phone",
-            unique=True,
-            sqlite_where=text("status = 'booked'"),
-            postgresql_where=text("status = 'booked'"),
-        ),
-        Index("ix_appointments_starts_at", "starts_at"),
+        Index("ix_work_orders_phone", "phone", "status"),
+        Index("ix_work_orders_created_at", "created_at"),
+        {"sqlite_autoincrement": True},
     )
 
-    id: Mapped[str] = mapped_column(String(32), primary_key=True)
-    phone: Mapped[str] = mapped_column(String(20))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    phone: Mapped[str] = mapped_column(String(20), default="")
+    callback_phone: Mapped[str] = mapped_column(String(20))
     sms_phone: Mapped[str] = mapped_column(String(20))
-    customer_name: Mapped[str] = mapped_column(String(60))
-    service: Mapped[str] = mapped_column(String(60))
-    starts_at: Mapped[datetime] = mapped_column(UtcDateTime)
-    ends_at: Mapped[datetime] = mapped_column(UtcDateTime)
-    status: Mapped[str] = mapped_column(String(12), default="booked")
+    tenant_name: Mapped[str] = mapped_column(String(60))
+    unit: Mapped[str] = mapped_column(String(30))
+    category: Mapped[str] = mapped_column(String(60))
+    urgency: Mapped[str] = mapped_column(String(10))
+    action: Mapped[str] = mapped_column(String(10))
+    description: Mapped[str] = mapped_column(Text)
+    safety_answers: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(12), default="open")
+    needs_office: Mapped[bool] = mapped_column(Boolean, default=False)
+    needs_office_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
     revision: Mapped[int] = mapped_column(Integer, default=1)
     call_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
     sms_status: Mapped[str] = mapped_column(String(16), default="pending")
@@ -64,16 +71,10 @@ class Appointment(Base):
     sms_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
-    cancelled_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
 
-
-class AppointmentUnit(Base):
-    """One row per five minutes an active appointment occupies. The primary key makes a double booking impossible."""
-
-    __tablename__ = "appointment_units"
-
-    unit: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
-    appointment_id: Mapped[str] = mapped_column(ForeignKey("appointments.id", ondelete="CASCADE"), index=True)
+    @property
+    def ticket(self) -> str:
+        return f"WO-{TICKET_OFFSET + self.id}"
 
 
 class Call(Base):
